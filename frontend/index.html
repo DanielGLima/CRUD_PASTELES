@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Pasteleria CRUD</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vue/3.4.21/vue.global.prod.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/axios/1.6.8/axios.min.js"></script>
+<style>
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family: Arial, sans-serif; background:#f5f2ee; color:#2b2b2b;
+  }
+  .wrap{ max-width:1000px; margin:0 auto; padding:24px; }
+  .marca{ display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+  h1{ font-size:20px; margin:0; }
+
+  nav{ display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+  nav button{
+    padding:9px 16px; border:1px solid #ddd; background:#fff; color:#666;
+    cursor:pointer; border-radius:20px; font-size:13px; font-weight:bold;
+  }
+  nav button.activo{ background:#2b2b2b; color:#fff; border-color:#2b2b2b; }
+
+  .panel{ background:#fff; border:1px solid #e2ddd2; border-radius:8px; padding:18px; margin-bottom:20px; }
+  .panel-cabecera{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+  .panel h2{ margin:0; font-size:15px; }
+
+  .grid{ display:grid; grid-template-columns: repeat(2, 1fr); gap:10px; }
+  label{ display:block; font-size:11px; color:#777; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.5px;}
+  input, select{
+    width:100%; padding:8px; border:1px solid #ccc; border-radius:4px; font-size:14px;
+  }
+
+  .acciones{ margin-top:14px; display:flex; gap:8px; }
+  button.primario{
+    background:#4a7fd6; color:#fff; border:none; padding:9px 18px; border-radius:20px; cursor:pointer; font-weight:bold; font-size:13px;
+  }
+  button.agregar-top{
+    background:#4a7fd6; color:#fff; border:none; padding:9px 18px; border-radius:20px; cursor:pointer; font-weight:bold; font-size:13px;
+  }
+  button.cancelar{
+    background:#fff; border:1px solid #999; color:#555; padding:9px 14px; border-radius:20px; cursor:pointer; font-size:13px;
+  }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; margin-top:10px;}
+  th{ text-align:left; border-bottom:1px solid #eee; padding:10px 6px; font-size:11px; text-transform:uppercase; color:#999; background:#fafafa;}
+  td{ padding:11px 6px; border-bottom:1px solid #f2f2f2; }
+  tr:hover{ background:#fbfbfb; }
+
+  .acciones-fila{ display:inline-flex; border-radius:20px; overflow:hidden; }
+  .acciones-fila button{
+    border:none; width:32px; height:32px; cursor:pointer; color:#fff; font-size:14px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .acciones-fila button.edit{ background:#e0a13c; }
+  .acciones-fila button.del{ background:#d8534f; }
+  .acciones-fila button:hover{ opacity:0.85; }
+
+  .vacio{ text-align:center; color:#999; padding:20px; font-size:13px; }
+
+  .reporte-item{ border:1px solid #e2ddd2; border-radius:6px; padding:14px; margin-bottom:12px; }
+  .reporte-item h3{ margin:0 0 4px; font-size:15px; }
+  .reporte-item .meta{ font-size:12px; color:#888; margin-bottom:8px; }
+  .chip{
+    display:inline-block; background:#f1e9df; color:#7a5231; padding:3px 10px; border-radius:12px;
+    font-size:12px; margin:3px 4px 0 0;
+  }
+
+  .selector-detalle{ display:flex; gap:8px; align-items:end; margin-bottom:14px; }
+  .selector-detalle > div{ flex:1; }
+
+  .error{ background:#fbeaea; color:#a12626; padding:9px 12px; border-radius:4px; font-size:13px; margin-bottom:14px;}
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+
+<script>
+const { createApp, ref, reactive, onMounted, computed } = Vue;
+
+const API = "http://localhost/CRUD_PASTELES/backend/api";
+
+createApp({
+  setup(){
+    const vista = ref('pasteles'); // pasteles | ingredientes | detalle | reporte
+    const error = ref('');
+
+    // pasteles
+    const pasteles = ref([]);
+    const formPastel = reactive({ id_pastel:null, nombre:'', descripcion:'', preparado_por:'', fecha_creacion:'', fecha_vencimiento:'' });
+    const editandoPastel = ref(false);
+    const mostrarFormPastel = ref(false);
+
+    async function cargarPasteles(){
+      try{
+        const { data } = await axios.get(`${API}/pasteles.php`);
+        pasteles.value = data;
+      }catch(e){ error.value = 'No se pudo cargar pasteles: ' + e.message; }
+    }
+
+    function resetFormPastel(){
+      formPastel.id_pastel=null; formPastel.nombre=''; formPastel.descripcion='';
+      formPastel.preparado_por=''; formPastel.fecha_creacion=''; formPastel.fecha_vencimiento='';
+      editandoPastel.value=false;
+      mostrarFormPastel.value=false;
+    }
+
+    function abrirNuevoPastel(){
+      resetFormPastel();
+      mostrarFormPastel.value = true;
+    }
+
+    async function guardarPastel(){
+      error.value='';
+      try{
+        if(editandoPastel.value){
+          await axios.put(`${API}/pasteles.php`, formPastel);
+        } else {
+          await axios.post(`${API}/pasteles.php`, formPastel);
+        }
+        resetFormPastel();
+        cargarPasteles();
+      }catch(e){ error.value = 'Error guardando pastel: ' + (e.response?.data?.error || e.message); }
+    }
+
+    function editarPastel(p){
+      Object.assign(formPastel, p);
+      editandoPastel.value = true;
+      mostrarFormPastel.value = true;
+    }
+
+    async function eliminarPastel(id){
+      if(!confirm('¿Eliminar este pastel y todos sus ingredientes asignados?')) return;
+      try{
+        await axios.delete(`${API}/pasteles.php?id=${id}`);
+        cargarPasteles();
+      }catch(e){ error.value = 'Error eliminando pastel: ' + e.message; }
+    }
+
+    // ingrediente
+    const ingredientes = ref([]);
+    const formIng = reactive({ id_ingrediente:null, nombre:'', descripcion:'', fecha_ingreso:'', fecha_vencimiento:'' });
+    const editandoIng = ref(false);
+    const mostrarFormIng = ref(false);
+
+    async function cargarIngredientes(){
+      try{
+        const { data } = await axios.get(`${API}/ingredientes.php`);
+        ingredientes.value = data;
+      }catch(e){ error.value = 'No se pudo cargar ingredientes: ' + e.message; }
+    }
+
+    function resetFormIng(){
+      formIng.id_ingrediente=null; formIng.nombre=''; formIng.descripcion='';
+      formIng.fecha_ingreso=''; formIng.fecha_vencimiento='';
+      editandoIng.value=false;
+      mostrarFormIng.value=false;
+    }
+
+    function abrirNuevoIngrediente(){
+      resetFormIng();
+      mostrarFormIng.value = true;
+    }
+
+    async function guardarIngrediente(){
+      error.value='';
+      try{
+        if(editandoIng.value){
+          await axios.put(`${API}/ingredientes.php`, formIng);
+        } else {
+          await axios.post(`${API}/ingredientes.php`, formIng);
+        }
+        resetFormIng();
+        cargarIngredientes();
+      }catch(e){ error.value = 'Error guardando ingrediente: ' + (e.response?.data?.error || e.message); }
+    }
+
+    function editarIngrediente(i){
+      Object.assign(formIng, i);
+      editandoIng.value = true;
+      mostrarFormIng.value = true;
+    }
+
+    async function eliminarIngrediente(id){
+      if(!confirm('¿Eliminar este ingrediente?')) return;
+      try{
+        await axios.delete(`${API}/ingredientes.php?id=${id}`);
+        cargarIngredientes();
+      }catch(e){ error.value = 'Error eliminando ingrediente: ' + e.message; }
+    }
+
+    // detalle pastel_ingrediente
+    const pastelSeleccionado = ref('');
+    const ingredienteSeleccionado = ref('');
+    const detalleActual = ref([]);
+
+    async function cargarDetalle(){
+      if(!pastelSeleccionado.value){ detalleActual.value = []; return; }
+      try{
+        const { data } = await axios.get(`${API}/detalle.php?id_pastel=${pastelSeleccionado.value}`);
+        detalleActual.value = data;
+      }catch(e){ error.value = 'No se pudo cargar el detalle: ' + e.message; }
+    }
+
+    async function agregarIngredienteAlPastel(){
+      error.value='';
+      if(!pastelSeleccionado.value || !ingredienteSeleccionado.value) return;
+      try{
+        await axios.post(`${API}/detalle.php`, {
+          id_pastel: pastelSeleccionado.value,
+          id_ingrediente: ingredienteSeleccionado.value
+        });
+        ingredienteSeleccionado.value = '';
+        cargarDetalle();
+      }catch(e){ error.value = 'Error agregando ingrediente: ' + (e.response?.data?.error || e.message); }
+    }
+
+    async function quitarIngredienteDelPastel(idDetalle){
+      try{
+        await axios.delete(`${API}/detalle.php?id=${idDetalle}`);
+        cargarDetalle();
+      }catch(e){ error.value = 'Error quitando ingrediente: ' + e.message; }
+    }
+
+    // reporte
+    const reporte = ref([]);
+    async function cargarReporte(){
+      try{
+        const { data } = await axios.get(`${API}/reporte.php`);
+        reporte.value = data;
+      }catch(e){ error.value = 'No se pudo cargar el reporte: ' + e.message; }
+    }
+
+    // ir a (navegacion)
+    function irA(v){
+      vista.value = v;
+      error.value = '';
+      if(v === 'pasteles') cargarPasteles();
+      if(v === 'ingredientes') cargarIngredientes();
+      if(v === 'detalle'){ cargarPasteles(); cargarIngredientes(); }
+      if(v === 'reporte') cargarReporte();
+    }
+
+    onMounted(() => { cargarPasteles(); });
+
+    return {
+      vista, irA, error,
+      pasteles, formPastel, editandoPastel, mostrarFormPastel, guardarPastel, editarPastel, eliminarPastel, resetFormPastel, abrirNuevoPastel,
+      ingredientes, formIng, editandoIng, mostrarFormIng, guardarIngrediente, editarIngrediente, eliminarIngrediente, resetFormIng, abrirNuevoIngrediente,
+      pastelSeleccionado, ingredienteSeleccionado, detalleActual, cargarDetalle, agregarIngredienteAlPastel, quitarIngredienteDelPastel,
+      reporte
+    };
+  },
+  template: `
+    <div class="marca">
+      <h1>Pasteleria CRUD</h1>
+    </div>
+
+    <nav>
+      <button :class="{activo: vista==='pasteles'}" @click="irA('pasteles')">Pasteles</button>
+      <button :class="{activo: vista==='ingredientes'}" @click="irA('ingredientes')">Ingredientes</button>
+      <button :class="{activo: vista==='detalle'}" @click="irA('detalle')">Asignar ingredientes</button>
+      <button :class="{activo: vista==='reporte'}" @click="irA('reporte')">Reporte</button>
+    </nav>
+
+    <div v-if="error" class="error">{{ error }}</div>
+
+    <!-- == PASTELES ==-->
+    <div v-if="vista==='pasteles'">
+      <div class="panel" v-if="mostrarFormPastel">
+        <h2>{{ editandoPastel ? 'Editar pastel' : 'Nuevo pastel' }}</h2>
+        <div class="grid" style="margin-top:12px;">
+          <div><label>Nombre</label><input v-model="formPastel.nombre" /></div>
+          <div><label>Preparado por</label><input v-model="formPastel.preparado_por" /></div>
+          <div style="grid-column:1/-1;"><label>Descripción</label><input v-model="formPastel.descripcion" /></div>
+          <div><label>Fecha de creación</label><input type="date" v-model="formPastel.fecha_creacion" /></div>
+          <div><label>Fecha de vencimiento</label><input type="date" v-model="formPastel.fecha_vencimiento" /></div>
+        </div>
+        <div class="acciones">
+          <button class="primario" @click="guardarPastel">{{ editandoPastel ? 'Guardar cambios' : 'Agregar' }}</button>
+          <button class="cancelar" @click="resetFormPastel">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-cabecera">
+          <h2>Pasteles registrados</h2>
+          <button class="agregar-top" @click="abrirNuevoPastel">+ Agregar nuevo</button>
+        </div>
+        <table v-if="pasteles.length">
+          <thead><tr><th>Nombre</th><th>Preparado por</th><th>Vencimiento</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="p in pasteles" :key="p.id_pastel">
+              <td>{{ p.nombre }}</td>
+              <td>{{ p.preparado_por }}</td>
+              <td>{{ p.fecha_vencimiento }}</td>
+              <td>
+                <div class="acciones-fila">
+                  <button class="edit" @click="editarPastel(p)" title="Editar">&#9998;</button>
+                  <button class="del" @click="eliminarPastel(p.id_pastel)" title="Eliminar">&times;</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="vacio">No hay pasteles registrados todavía</div>
+      </div>
+    </div>
+
+    <!-- == INGREDIENTES == -->
+    <div v-if="vista==='ingredientes'">
+      <div class="panel" v-if="mostrarFormIng">
+        <h2>{{ editandoIng ? 'Editar ingrediente' : 'Nuevo ingrediente' }}</h2>
+        <div class="grid" style="margin-top:12px;">
+          <div><label>Nombre</label><input v-model="formIng.nombre" /></div>
+          <div><label>Descripción</label><input v-model="formIng.descripcion" /></div>
+          <div><label>Fecha de ingreso</label><input type="date" v-model="formIng.fecha_ingreso" /></div>
+          <div><label>Fecha de vencimiento</label><input type="date" v-model="formIng.fecha_vencimiento" /></div>
+        </div>
+        <div class="acciones">
+          <button class="primario" @click="guardarIngrediente">{{ editandoIng ? 'Guardar cambios' : 'Agregar' }}</button>
+          <button class="cancelar" @click="resetFormIng">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-cabecera">
+          <h2>Ingredientes registrados</h2>
+          <button class="agregar-top" @click="abrirNuevoIngrediente">+ Agregar nuevo</button>
+        </div>
+        <table v-if="ingredientes.length">
+          <thead><tr><th>Nombre</th><th>Descripción</th><th>Vencimiento</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="i in ingredientes" :key="i.id_ingrediente">
+              <td>{{ i.nombre }}</td>
+              <td>{{ i.descripcion }}</td>
+              <td>{{ i.fecha_vencimiento }}</td>
+              <td>
+                <div class="acciones-fila">
+                  <button class="edit" @click="editarIngrediente(i)" title="Editar">&#9998;</button>
+                  <button class="del" @click="eliminarIngrediente(i.id_ingrediente)" title="Eliminar">&times;</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="vacio">No hay ingredientes registrados todavía</div>
+      </div>
+    </div>
+
+    <!-- == DETALLE (asignar ingredientes) == -->
+    <div v-if="vista==='detalle'">
+      <div class="panel">
+        <h2>Asignar ingredientes a un pastel</h2>
+        <div class="selector-detalle">
+          <div>
+            <label>Pastel</label>
+            <select v-model="pastelSeleccionado" @change="cargarDetalle">
+              <option value="">-- Selecciona un pastel --</option>
+              <option v-for="p in pasteles" :key="p.id_pastel" :value="p.id_pastel">{{ p.nombre }}</option>
+            </select>
+          </div>
+          <div>
+            <label>Ingrediente a agregar</label>
+            <select v-model="ingredienteSeleccionado">
+              <option value="">-- Selecciona un ingrediente --</option>
+              <option v-for="i in ingredientes" :key="i.id_ingrediente" :value="i.id_ingrediente">{{ i.nombre }}</option>
+            </select>
+          </div>
+          <div style="flex:0;">
+            <button class="primario" @click="agregarIngredienteAlPastel" :disabled="!pastelSeleccionado || !ingredienteSeleccionado">+ Agregar</button>
+          </div>
+        </div>
+
+        <div v-if="pastelSeleccionado">
+          <h2 style="font-size:14px;">Ingredientes de este pastel</h2>
+          <table v-if="detalleActual.length">
+            <thead><tr><th>Ingrediente</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="d in detalleActual" :key="d.id_pastel_ingrediente">
+                <td>{{ d.nombre_ingrediente }}</td>
+                <td><button class="cancelar" style="color:#d8534f; border-color:#e8b9b7;" @click="quitarIngredienteDelPastel(d.id_pastel_ingrediente)">Quitar</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-else class="vacio">Este pastel todavía no tiene ingredientes asignados</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- == REPORTE == -->
+    <div v-if="vista==='reporte'">
+      <div class="panel">
+        <h2>Reporte: pasteles y sus ingredientes</h2>
+        <div v-if="reporte.length">
+          <div class="reporte-item" v-for="p in reporte" :key="p.id_pastel">
+            <h3>{{ p.nombre }}</h3>
+            <div class="meta">{{ p.descripcion }} &middot; preparado por {{ p.preparado_por }} &middot; creado {{ p.fecha_creacion }}</div>
+            <div v-if="p.ingredientes.length">
+              <span class="chip" v-for="ing in p.ingredientes" :key="ing.id_ingrediente">{{ ing.nombre_ingrediente }}</span>
+            </div>
+            <div v-else class="vacio" style="padding:6px 0;">Sin ingredientes asignados</div>
+          </div>
+        </div>
+        <div v-else class="vacio">No hay pasteles para mostrar</div>
+      </div>
+    </div>
+  `
+}).mount('#app');
+</script>
+</body>
+</html>
